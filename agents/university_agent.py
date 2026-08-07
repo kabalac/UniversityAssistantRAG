@@ -1,6 +1,5 @@
 from langchain_groq import ChatGroq
 from langchain_community.tools import DuckDuckGoSearchRun
-from langchain.agents import create_agent
 
 import os
 from dotenv import load_dotenv
@@ -23,32 +22,79 @@ class UniversityAssistantAgent:
 
         self.web_search = DuckDuckGoSearchRun()
 
-        self.tools = [
-            retrieve_university_documents,
-            self.web_search
-        ]
+    def is_university_question(self, question: str):
 
-        self.system_prompt = """
-You are an intelligent AI assistant with access to two tools. Tool 1: retrieve_university_documents Use this tool whenever the user asks about: - university - attendance - examination - regulations - hostel - library - scholarship - placement - academic policies - campus rules Tool 2: DuckDuckGoSearchRun Use this tool whenever the user asks about anything NOT related to the university. Examples: Question: What is the attendance policy? → Use retrieve_university_documents Question: Who is the Chief Minister of Assam? → Use DuckDuckGoSearchRun Question: Latest AI news → Use DuckDuckGoSearchRun Question: Weather today → Use DuckDuckGoSearchRun Always decide which tool is appropriate. Never answer from memory if a tool can answer the question.
+        prompt = f"""
+Classify the following question.
+
+Reply ONLY with:
+
+university
+or
+web
+
+Question:
+{question}
 """
 
-        self.agent = create_agent(
-            model=self.llm,
-            tools=self.tools,
-            system_prompt=self.system_prompt
-        )
+        response = self.llm.invoke(prompt)
+
+        return response.content.strip().lower()
 
     def run_agent(self, question: str):
 
-        response = self.agent.invoke(
-            {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": question
-                    }
-                ]
-            }
-        )
+        route = self.is_university_question(question)
 
-        return response["messages"][-1].content
+        # ---------- UNIVERSITY ----------
+        if route == "university":
+
+            docs = retrieve_university_documents.invoke(
+                {"query": question}
+            )
+
+            prompt = f"""
+You are the University's AI Assistant.
+
+Answer ONLY from the university documents.
+
+Documents:
+
+{docs}
+
+Question:
+
+{question}
+
+Keep the answer concise.
+"""
+
+            answer = self.llm.invoke(prompt).content
+
+            return {
+                "answer": answer,
+                "source_type": "rag"
+            }
+
+        # ---------- WEB ----------
+        web_result = self.web_search.run(question)
+
+        prompt = f"""
+Answer the user's question using the following web search result.
+
+Web Result:
+
+{web_result}
+
+Question:
+
+{question}
+
+Keep the answer concise.
+"""
+
+        answer = self.llm.invoke(prompt).content
+
+        return {
+            "answer": answer,
+            "source_type": "web"
+        }

@@ -1,29 +1,26 @@
-from services.rag_service import RAGService
-from services.source_service import SourceService
-from fastapi import FastAPI
-from fastapi import Request
-from fastapi.responses import HTMLResponse
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from agents.university_agent import UniversityAssistantAgent
+from services.rag_service import RAGService
+from services.source_service import SourceService
 
 app = FastAPI(title="University Knowledge Assistant")
-app.mount("/static", StaticFiles(directory="static"), name="static")
 
+# Static files
+app.mount("/static", StaticFiles(directory="static"), name="static")
 app.mount("/Assets", StaticFiles(directory="Assets"), name="Assets")
 
-# Serve CSS & JavaScript
-app.mount("/static", StaticFiles(directory="static"), name="static")
-
-# HTML Templates
+# HTML templates
 templates = Jinja2Templates(directory="templates")
 
-# Load AI Agent only once
+# Initialize services
 assistant = UniversityAssistantAgent()
 rag_service = RAGService()
+
 
 class Question(BaseModel):
     question: str
@@ -43,19 +40,26 @@ async def ask_question(question: Question):
 
     try:
 
-        # Retrieve relevant documents
-        documents = rag_service.retrieve_documents(question.question)
+        # Ask the AI Agent
+        result = assistant.run_agent(question.question)
 
-        # Extract source information
-        sources = SourceService.extract_sources(documents)
+        answer = result["answer"]
+        source_type = result["source_type"]
 
-        # Generate AI answer
-        answer = assistant.run_agent(question.question)
+        sources = []
+
+        # Only retrieve university PDF citations if RAG was used
+        if source_type == "rag":
+
+            documents = rag_service.retrieve_documents(question.question)
+
+            sources = SourceService.extract_sources(documents)
 
         return JSONResponse(
             content={
                 "answer": answer,
-                "sources": sources
+                "sources": sources,
+                "source_type": source_type
             }
         )
 
@@ -64,7 +68,8 @@ async def ask_question(question: Question):
         return JSONResponse(
             content={
                 "answer": str(e),
-                "sources": []
+                "sources": [],
+                "source_type": "error"
             },
             status_code=500
         )

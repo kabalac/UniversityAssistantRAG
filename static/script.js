@@ -2,31 +2,34 @@ const sendButton = document.getElementById("send-btn");
 const questionInput = document.getElementById("question");
 const chatBox = document.getElementById("chat-box");
 
-// ----------------------------
+let isSending = false;
+
+// ------------------------
 // Event Listeners
-// ----------------------------
+// ------------------------
 
 sendButton.addEventListener("click", sendMessage);
 
-questionInput.addEventListener("keypress", function (event) {
+questionInput.addEventListener("keydown", function (event) {
 
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey) {
+
+        event.preventDefault();
         sendMessage();
+
     }
 
 });
 
-// ----------------------------
-// Helper Functions
-// ----------------------------
+// ------------------------
+// Helpers
+// ------------------------
 
 function getTime() {
 
     return new Date().toLocaleTimeString([], {
-
         hour: "2-digit",
         minute: "2-digit"
-
     });
 
 }
@@ -37,78 +40,63 @@ function scrollToBottom() {
 
 }
 
-// ----------------------------
-// Main Function
-// ----------------------------
+// ------------------------
+// Main
+// ------------------------
 
 async function sendMessage() {
 
+    if (isSending) return;
+
     const question = questionInput.value.trim();
 
-    if (question === "") return;
+    if (!question) return;
 
-    // ----------------------------
+    isSending = true;
+
+    sendButton.disabled = true;
+    sendButton.innerText = "Sending...";
+
+    // ------------------------
     // User Message
-    // ----------------------------
+    // ------------------------
 
     chatBox.innerHTML += `
-
     <div class="message user">
-
         <div class="bubble">
-
             <strong>👤 You</strong>
-
             <br><br>
-
             ${question}
-
-            <div class="time">
-
-                ${getTime()}
-
-            </div>
-
+            <div class="time">${getTime()}</div>
         </div>
-
     </div>
-
     `;
 
     questionInput.value = "";
 
     scrollToBottom();
 
-    // ----------------------------
+    // ------------------------
     // Thinking Message
-    // ----------------------------
+    // ------------------------
 
     chatBox.innerHTML += `
-
     <div class="message bot" id="thinking-message">
-
         <div class="bubble">
 
-            <strong>🤖 University Assistant</strong>
+            <strong>🎓 University Assistant</strong>
 
             <br><br>
 
             <div class="typing">
-
                 Thinking
-
                 <span>.</span>
-
                 <span>.</span>
-
                 <span>.</span>
-
             </div>
 
         </div>
-
     </div>
-
     `;
 
     scrollToBottom();
@@ -120,35 +108,34 @@ async function sendMessage() {
             method: "POST",
 
             headers: {
-
                 "Content-Type": "application/json"
-
             },
 
             body: JSON.stringify({
-
                 question: question
-
             })
 
         });
 
         const data = await response.json();
 
-        // Remove thinking message
+        const thinking = document.getElementById("thinking-message");
 
-        document.getElementById("thinking-message").remove();
+        if (thinking) {
 
-        // ----------------------------
-        // Build Source Citations
-        // ----------------------------
+            thinking.remove();
+
+        }
+
+        // ------------------------
+        // Sources
+        // ------------------------
 
         let sourceHTML = "";
 
         if (data.sources && data.sources.length > 0) {
 
-            sourceHTML += `
-
+            sourceHTML = `
             <div class="sources-container">
 
                 <div class="sources-title">
@@ -156,46 +143,40 @@ async function sendMessage() {
                     📄 Sources
 
                 </div>
-
             `;
 
             data.sources.forEach(source => {
 
                 sourceHTML += `
-<a
-    class="source-card"
-    href="${source.url}"
-    target="_blank"
->
+                <a
+                    class="source-card"
+                    href="${source.url}"
+                    target="_blank"
+                    rel="noopener noreferrer">
 
-    📄 ${source.document}
+                    📄 ${source.document}
 
-    <small>p.${source.page}</small>
+                    <small>p.${source.page}</small>
 
-</a>
-`;
+                </a>
+                `;
 
             });
 
-            sourceHTML += `
-
-            </div>
-
-            `;
+            sourceHTML += `</div>`;
 
         }
 
-        // ----------------------------
-        // AI Message
-        // ----------------------------
+        // ------------------------
+        // AI Response
+        // ------------------------
 
         chatBox.innerHTML += `
-
         <div class="message bot">
 
             <div class="bubble">
 
-                <strong>🤖 University Assistant</strong>
+                <strong>🎓 University Assistant</strong>
 
                 <br><br>
 
@@ -212,11 +193,9 @@ async function sendMessage() {
             </div>
 
         </div>
-
         `;
 
     }
-
     catch (error) {
 
         const thinking = document.getElementById("thinking-message");
@@ -228,7 +207,6 @@ async function sendMessage() {
         }
 
         chatBox.innerHTML += `
-
         <div class="message bot">
 
             <div class="bubble">
@@ -239,14 +217,29 @@ async function sendMessage() {
 
                 Unable to connect to the server.
 
+                <div class="time">
+
+                    ${getTime()}
+
+                </div>
+
             </div>
 
         </div>
-
         `;
 
     }
+    finally {
 
-    scrollToBottom();
+        sendButton.disabled = false;
+        sendButton.innerText = "Send";
+
+        isSending = false;
+
+        questionInput.focus();
+
+        scrollToBottom();
+
+    }
 
 }
