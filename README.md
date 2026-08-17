@@ -32,9 +32,11 @@ An Agentic AI-powered University Knowledge Assistant built using:
 
 ## Run
 
+
 ```bash
 pip install -r requirements.txt
 uvicorn app:app --reload
+
 ```
 
 Open:
